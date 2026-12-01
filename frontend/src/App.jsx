@@ -133,6 +133,8 @@ function pageFromPath(path) {
   return ({
     '/': 'home',
     '/catalogo': 'catalog',
+    '/equipos': 'equipment',
+    '/servicios': 'services',
     '/nosotros': 'about',
     '/contacto': 'contact',
     '/seguimiento': 'tracking',
@@ -191,6 +193,7 @@ export default function App() {
   const [page, setPage] = useState(pageFromPath(window.location.pathname))
   const [authUser, setAuthUser] = useState(null)
   const [items, setItems] = useState([])
+  const [registeredBrands, setRegisteredBrands] = useState([])
   const [loadingItems, setLoadingItems] = useState(true)
   const [catalogError, setCatalogError] = useState('')
   const [cart, setCart] = useState(parseCart)
@@ -206,12 +209,23 @@ export default function App() {
   const [trackingBusy, setTrackingBusy] = useState(false)
   const [toast, setToast] = useState('')
 
+  // Refrescamos el catalogo al entrar a Equipos o Servicios.
+  // Asi los cambios realizados por el administrador se ven sin recargar la pagina.
   useEffect(() => {
+    if (!['home', 'catalog', 'equipment', 'services', 'cart'].includes(page)) return
+    let active = true
+    setLoadingItems(true)
+    setCatalogError('')
     api('/catalog')
-      .then(setItems)
-      .catch(() => setCatalogError('No se pudo cargar el catálogo. Confirma que Java y PostgreSQL estén encendidos.'))
-      .finally(() => setLoadingItems(false))
-  }, [])
+      .then(rows => { if (active) setItems(rows) })
+      .catch(() => { if (active) setCatalogError('No se pudo cargar el catálogo. Comprueba que el servidor esté funcionando.') })
+      .finally(() => { if (active) setLoadingItems(false) })
+    // Un servidor anterior puede no tener este endpoint: no bloqueamos el catalogo.
+    api('/catalog/brands')
+      .then(names => { if (active && Array.isArray(names)) setRegisteredBrands(names) })
+      .catch(() => { if (active) setRegisteredBrands([]) })
+    return () => { active = false }
+  }, [page])
 
   useEffect(() => {
     localStorage.setItem(cartKey, JSON.stringify(cart))
@@ -253,6 +267,8 @@ export default function App() {
     const newPath = ({
       home: '/',
       catalog: '/catalogo',
+      equipment: '/equipos',
+      services: '/servicios',
       about: '/nosotros',
       contact: '/contacto',
       cart: '/solicitud',
@@ -287,7 +303,7 @@ export default function App() {
   }
 
   function goCatalog() {
-    navigate('catalog')
+    navigate('equipment')
   }
 
   function goHome() {
@@ -348,7 +364,8 @@ export default function App() {
           <nav aria-label="Navegación principal">
             {[
               ['home', 'Inicio'],
-              ['catalog', 'Catálogo'],
+              ['equipment', 'Equipos'],
+              ['services', 'Servicios'],
               ['about', 'Nosotros'],
               ['contact', 'Contacto'],
             ].map(([view, label]) => (
@@ -593,8 +610,11 @@ export default function App() {
           </>
         )}
 
-        {page === 'catalog' && <CatalogPage
+        {['catalog', 'equipment', 'services'].includes(page) && <CatalogPage
+          section={page === 'services' || (page === 'catalog' && new URLSearchParams(window.location.search).get('tipo') === 'servicios') ? 'SERVICE' : 'PRODUCT'}
+          onSectionChange={kind => navigate(kind === 'SERVICE' ? 'services' : 'equipment')}
           items={items}
+          registeredBrands={registeredBrands}
           cart={cart}
           totalQuantity={totalQuantity}
           loadingItems={loadingItems}
@@ -616,7 +636,7 @@ export default function App() {
           onHome={goHome}
           onCatalog={goCatalog}
           onRequest={followCart}
-          onServices={() => { history.pushState({}, '', '/catalogo?tipo=servicios'); setPage('catalog'); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+          onServices={() => navigate('services')}
           totalQuantity={totalQuantity}
         />}
 
@@ -638,7 +658,8 @@ export default function App() {
             {step === 1 && (
               <div className="panel">
                 <h2>Tu solicitud</h2>
-                <p>Productos y servicios en un solo lugar.</p>
+                <p>Puedes combinar equipos y servicios técnicos en una misma cotización.</p>
+                <div className="hvac-v15-cart-links"><button className="outline" type="button" onClick={() => navigate('equipment')}>Añadir equipos</button><button className="outline" type="button" onClick={() => navigate('services')}>Añadir servicios</button></div>
                 {!selected.length && <Info>Tu solicitud está vacía. Explora el catálogo para comenzar.</Info>}
 
                 <div className="selected-list">
@@ -658,7 +679,7 @@ export default function App() {
                   ))}
                 </div>
 
-                <Info>El carrito no reserva existencias y no muestra importes. HVAC preparará una cotización privada.</Info>
+                <Info>Este paso solicita una cotización, no realiza pagos ni confirma una compra. Las existencias y condiciones se validan con HVAC.</Info>
                 <button className="primary wide" disabled={!selected.length} onClick={() => setStep(2)}>
                   Continuar a mis datos <Arrow />
                 </button>
@@ -673,10 +694,21 @@ export default function App() {
                     <strong>Continuar como invitado</strong>
                     <span>Solo necesitamos datos de contacto.</span>
                   </div>
-                  <div className="identity-option disabled-option">
-                    <strong>Ingresar con mi cuenta</strong>
-                    <span>Disponible en una próxima versión.</span>
-                  </div>
+                  {authUser ? <div className="identity-option selected-option">
+                    <strong>Continuar con mi cuenta</strong>
+                    <span>Utilizar los datos de {authUser.name} para la cotización.</span>
+                    <button type="button" className="outline" onClick={() => setForm(current => ({
+                      ...current,
+                      contactName: authUser.name || current.contactName,
+                      contactEmail: authUser.email || current.contactEmail,
+                      contactPhone: authUser.phone || current.contactPhone,
+                      companyName: authUser.organization || current.companyName,
+                    }))}>Usar mis datos</button>
+                  </div> : <div className="identity-option">
+                    <strong>¿Ya tienes una cuenta?</strong>
+                    <span>Inicia sesión para vincular esta cotización a tu historial personal.</span>
+                    <button type="button" className="outline" onClick={() => navigate('account')}>Iniciar sesión</button>
+                  </div>}
                 </div>
 
                 <form onSubmit={e => { e.preventDefault(); if (e.currentTarget.reportValidity()) setStep(3) }}>
@@ -845,7 +877,7 @@ export default function App() {
               <div className="panel">
                 <span className="eyebrow">REFERENCIA</span>
                 <h2 className="tracking-code">{tracking.code}</h2>
-                <span className="state-chip">{tracking.status === 'REGISTERED' ? 'Solicitud registrada' : tracking.status}</span>
+                <span className="state-chip">{({ REGISTERED:'Solicitud registrada', IN_REVIEW:'En revisión', QUOTED:'Cotizada', CLOSED:'Cerrada', CANCELLED:'Cancelada' })[tracking.status] || 'Estado en revisión'}</span>
                 <p>Fecha de solicitud: {formatDate(tracking.createdAt)}</p>
                 <h3>Resumen</h3>
                 <div className="selected-list">
@@ -874,7 +906,8 @@ export default function App() {
           <div className="footer-column">
             <strong>Navegación</strong>
             <button type="button" className="footer-link" onClick={goHome}>Inicio</button>
-            <button type="button" className="footer-link" onClick={goCatalog}>Catálogo</button>
+            <button type="button" className="footer-link" onClick={() => navigate('equipment')}>Equipos</button>
+            <button type="button" className="footer-link" onClick={() => navigate('services')}>Servicios</button>
             <button type="button" className="footer-link" onClick={() => navigate('about')}>Nosotros</button>
             <button type="button" className="footer-link" onClick={() => navigate('contact')}>Contacto</button>
           </div>
@@ -894,6 +927,7 @@ export default function App() {
         </div>
       </footer>
 
+      {WA_CONFIGURED && <a className="hvac-v15-whatsapp" href={whatsappLink('Hola, HVAC Controls. Deseo consultar por sus equipos y servicios.')} target="_blank" rel="noopener noreferrer" aria-label="Contactar a HVAC Controls por WhatsApp">WhatsApp · Consultar</a>}
       {toast && <div className="toast" role="status" onAnimationEnd={() => setToast('')}>{toast}</div>}
     </>
   )

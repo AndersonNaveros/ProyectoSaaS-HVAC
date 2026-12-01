@@ -31,7 +31,7 @@ public class SecurityConfig {
             .addFilterBefore(bearer, UsernamePasswordAuthenticationFilter.class)
             .exceptionHandling(e -> e.authenticationEntryPoint((request,response,error) -> response.sendError(HttpStatus.UNAUTHORIZED.value())))
             .authorizeHttpRequests(a -> a
-                .requestMatchers(HttpMethod.GET, "/api/catalog").permitAll()
+                .requestMatchers(HttpMethod.GET, "/api/catalog", "/api/catalog/brands").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/solicitudes", "/api/tracking/lookup", "/api/auth/register", "/api/auth/login").permitAll()
                 .requestMatchers("/api/auth/**", "/api/portal/**").authenticated()
                 .anyRequest().denyAll()

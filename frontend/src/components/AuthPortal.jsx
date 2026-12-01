@@ -3,6 +3,7 @@ import {createApiClient} from '../apiClient.js'
 import PortalIcon from './PortalIcon.jsx'
 import PortalWorkspace from './PortalWorkspace.jsx'
 import ArrowIcon from './ArrowIcon.jsx'
+import {readablePortalError} from '../PortalLocale.js'
 
 const api=createApiClient({demo:false})
 export default function AuthPortal({onPublic,onAuthChange}){
@@ -41,7 +42,7 @@ export default function AuthPortal({onPublic,onAuthChange}){
         {mode==='register'&&<label>Teléfono (opcional)<input type="tel" maxLength={30} autoComplete="tel" value={form.phone} onChange={e=>change('phone',e.target.value)} placeholder="+51 ..."/></label>}
         <label>Contraseña<input required minLength={mode==='register'?10:1} maxLength={72} type="password" autoComplete={mode==='register'?'new-password':'current-password'} value={form.password} onChange={e=>change('password',e.target.value)} placeholder="••••••••••"/></label>
         {mode==='register'&&<><label>Confirmar contraseña<input type="password" required autoComplete="new-password" value={form.confirm} onChange={e=>change('confirm',e.target.value)}/></label><small>Utiliza al menos 10 caracteres, con letras y números.</small></>}
-        {error&&<div className="portal-alert" role="alert">{error}</div>}
+        {error&&<div className="portal-alert" role="alert">{readablePortalError(error)}</div>}
         <button type="submit" disabled={busy} className="portal-btn-primary portal-auth-submit">{busy?'Procesando…':mode==='login'?'Acceder a mi cuenta':'Crear cuenta de cliente'} <ArrowIcon size={20}/></button>
       </form><p className="portal-auth-foot">¿Eres trabajador o administrador? Utiliza la cuenta creada por la empresa. Los privilegios no se solicitan desde el registro público.</p>
     </section>

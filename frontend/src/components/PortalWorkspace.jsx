@@ -3,19 +3,13 @@ import {canWrite,moduleInfo,navForRole,roleLabels,statusLabel,statusOptions,toFo
 import {createApiClient} from '../apiClient.js'
 import PortalIcon from './PortalIcon.jsx'
 import ArrowIcon from './ArrowIcon.jsx'
+import ExecutiveOverview from './ExecutiveOverview.jsx'
+import {formatOption,formatPermission,formatPortalValue,readablePortalError} from '../PortalLocale.js'
 
 const api=createApiClient({demo:false})
-const printable=(v,key='')=>{
-  if(v===null || v===undefined || v==='')return '—'
-  if(typeof v==='boolean')return v?'Activo':'Oculto'
-  if(key==='status')return statusLabel[v]||v
-  if(key==='created_at'||key==='starts_at')return new Date(v).toLocaleString('es-PE',{dateStyle:'medium',timeStyle:key==='starts_at'?'short':undefined})
-  if(key==='total'||key==='quoted_amount'||key==='unit_price')return `S/ ${Number(v).toFixed(2)}`
-  return String(v)
-}
 const columns={
   brands:[['name','Marca']],
-  products:[['name','Producto / servicio'],['type','Tipo'],['category','Categoría'],['brand_name','Marca'],['stock','Stock'],['active','Publicación']],
+  products:[['name','Producto / servicio'],['type','Tipo'],['category','Categoría'],['brand_name','Marca'],['stock','Existencias'],['active','Publicación']],
   stock:[['product','Producto'],['delta','Unidades +/-'],['reason','Motivo'],['actor','Responsable'],['created_at','Fecha']],
   suppliers:[['name','Proveedor'],['phone','Teléfono'],['email','Correo'],['contact','Responsable']],
   subroles:[['name','Subrol'],['permissions','Permisos']],
@@ -26,8 +20,8 @@ const columns={
   orders:[['product','Producto'],['quantity','Cantidad'],['total','Total'],['created_at','Registro']],
   requests:[['code','Referencia'],['contact_name','Solicitante'],['contact_email','Correo'],['status','Estado'],['created_at','Fecha']],
   audit:[['actor','Autor'],['action','Acción'],['detail','Detalle'],['created_at','Fecha']],
-  company:[['name','Empresa'],['slug','Identificador'],['active','Estado']],
-  companies:[['name','Empresa'],['slug','Identificador'],['users','Usuarios'],['active','Estado']],
+  company:[['name','Empresa'],['slug','Identificador web'],['active','Estado']],
+  companies:[['name','Empresa'],['slug','Identificador web'],['users','Usuarios'],['active','Estado']],
   'my/orders':[['product','Producto'],['quantity','Cantidad'],['total','Importe'],['status','Estado'],['created_at','Fecha']],
   'my/jobs':[['title','Trabajo'],['status','Estado'],['quoted_amount','Importe'],['created_at','Fecha']],
   'my/requests':[['code','Referencia'],['status','Estado'],['created_at','Fecha']],
@@ -51,10 +45,10 @@ function Editor({area,row,clients,workers,products,brands,subroles,user,onClose,
     if(type==='worker')return (user.role==='WORKER'?[{id:user.id,name:user.name,role:'WORKER'}]:workers).filter(w=>w.role==='WORKER'||w.role==='ADMIN').map(w=>[w.id,w.name])
     if(type==='brand')return brands.map(r=>[r.name,r.name])
     if(type==='subrole')return subroles.map(r=>[r.id,r.name])
-    if(type==='product')return products.filter(p=>p.type==='PRODUCT'&&p.active).map(p=>[p.id,`${p.name} · stock ${p.stock}`])
+    if(type==='product')return products.filter(p=>p.type==='PRODUCT'&&p.active).map(p=>[p.id,`${p.name} · existencias ${p.stock}`])
     if(type==='status')return statusOptions.map(s=>[s,statusLabel[s]||s])
     if(type==='quoteStatus')return ['REGISTERED','IN_REVIEW','QUOTED','CLOSED','CANCELLED'].map(s=>[s,statusLabel[s]])
-    return type.replace('select:','').split('|').map(s=>[s,s])
+    return type.replace('select:','').split('|').map(s=>[s,formatOption(s)])
   }
   async function save(e){
     e.preventDefault();setBusy(true);setError('')
@@ -70,20 +64,20 @@ function Editor({area,row,clients,workers,products,brands,subroles,user,onClose,
       onSaved()
     }catch(e){setError(e.message)}finally{setBusy(false)}
   }
-  return <div className="portal-modal-backdrop" role="presentation" onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
+  return <div className={`portal-modal-backdrop ${area==='suppliers'?'portal-supplier-drawer':''}`} role="presentation" onMouseDown={e=>e.target===e.currentTarget&&onClose()}>
     <div className="portal-modal" role="dialog" aria-modal="true" aria-labelledby="editorHeading">
       <div className="portal-modal-title"><div><span className="portal-kicker">GESTIÓN · {config.title.toUpperCase()}</span><h2 id="editorHeading">{edit?'Editar':'Registrar'} {config.singular}</h2></div><button className="portal-icon-button" aria-label="Cerrar" onClick={onClose}>✕</button></div>
-      <form onSubmit={save} className="portal-editor-form">
+      {area==='suppliers' && <p className="portal-supplier-editor-help">Registra los datos de contacto para poder localizar al proveedor desde el directorio. Los campos opcionales se pueden completar después.</p>}<form onSubmit={save} className="portal-editor-form">
         {edit&&area==='companies'&&<label className="portal-full"><span className="portal-inline-check"><input type="checkbox" checked={Boolean(form.active)} onChange={e=>write('active',e.target.checked)}/> Empresa activa</span></label>}
         {fields.map(([key,label,type,required])=><label key={key} className={type==='textarea'||type==='permissions'?'portal-full':''}>
           {type==='checkbox' ? <span className="portal-inline-check"><input type="checkbox" checked={Boolean(form[key])} onChange={e=>write(key,e.target.checked)}/>{label}</span> : <><span>{label}</span>
-          {type==='permissions'?<div className="permission-grid">{workPermissions.map(p=><label key={p}><input type="checkbox" checked={(form.permissions||[]).includes(p)} onChange={e=>write('permissions',e.target.checked?[...(form.permissions||[]),p]:(form.permissions||[]).filter(v=>v!==p))}/>{p.replace('_',' · ')}</label>)}</div>:
+          {type==='permissions'?<div className="permission-grid">{workPermissions.map(p=><label key={p}><input type="checkbox" checked={(form.permissions||[]).includes(p)} onChange={e=>write('permissions',e.target.checked?[...(form.permissions||[]),p]:(form.permissions||[]).filter(v=>v!==p))}/>{formatPermission(p)}</label>)}</div>:
           type==='textarea'?<textarea rows="3" value={form[key]??''} onChange={e=>write(key,e.target.value)}/>:
           type.startsWith('select:')||['client','worker','product','brand','subrole','status','quoteStatus'].includes(type)?<select value={form[key]??''} required={Boolean(required)} onChange={e=>{write(key,e.target.value);if(type==='subrole'){const r=subroles.find(r=>String(r.id)===e.target.value);write('permissions',r?.permissions?r.permissions.split(', ').filter(Boolean):[])}}}><option value="">Seleccionar</option>{selectedOptions(type).map(([value,txt])=><option key={value} value={value}>{txt}</option>)}</select>:
           <input type={type} required={Boolean(required)} step={type==='number'?(key==='unitPrice'||key==='quotedAmount'?'0.01':'1'):undefined} min={type==='number'?0:undefined} value={form[key]??''} onChange={e=>write(key,e.target.value)} autoComplete={type==='password'?'new-password':'off'}/>}</>}
         </label>)}
 
-        {error&&<div className="portal-alert" role="alert">{error}</div>}
+        {error&&<div className="portal-alert" role="alert">{readablePortalError(error)}</div>}
         <div className="portal-form-actions"><button type="button" className="portal-btn-light" onClick={onClose}>Cancelar</button><button type="submit" className="portal-btn-primary" disabled={busy}>{busy?'Guardando…':'Guardar cambios'}<ArrowIcon size={18}/></button></div>
       </form>
     </div>
@@ -103,7 +97,7 @@ function AgendaCalendar({rows,month,setMonth}){
 }
 
 function MetricCards({values,role}){
-  const translations={companies:'Empresas',users:'Usuarios',clients:'Clientes',products:'Productos y servicios',jobs:'Trabajos',appointments:'Visitas',lowStock:'Stock bajo',orders:'Pedidos',requests:'Solicitudes',myJobs:'Mis trabajos',myAppointments:'Mis visitas'}
+  const translations={companies:'Empresas',users:'Usuarios',clients:'Clientes',products:'Productos y servicios',jobs:'Trabajos',appointments:'Visitas',lowStock:'Existencias bajas',orders:'Pedidos',requests:'Solicitudes',myJobs:'Mis trabajos',myAppointments:'Mis visitas'}
   return <div className="portal-metrics">{Object.entries(values).map(([key,value])=><div className="portal-metric" key={key}><span>{translations[key]||key}</span><strong>{value}</strong><small>{role==='CLIENT'?'En tu historial':'Registros disponibles'}</small></div>)}</div>
 }
 
@@ -113,7 +107,7 @@ function Profile({user,onLogout,onUserUpdated}){
   const [currentPassword,setCurrent]=useState(''),[nextPassword,setNext]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false)
   async function submit(e){e.preventDefault();setBusy(true);setNotice('');try{const r=await api('/auth/change-password',{method:'POST',body:JSON.stringify({currentPassword,nextPassword})});setNotice(r.message);setTimeout(()=>onLogout(),1000)}catch(e){setNotice(e.message)}finally{setBusy(false)}}
   async function saveProfile(e){e.preventDefault();setProfileMsg('');try{const updated=await api('/auth/profile',{method:'PATCH',body:JSON.stringify(profile)});onUserUpdated(updated);setEditingProfile(false);setProfileMsg('Datos guardados.')}catch(e){setProfileMsg(e.message)}}
-  return <><div className="portal-section-heading"><span className="portal-kicker">MI IDENTIDAD</span><h1>Mi perfil</h1><p>Tu información de contacto y seguridad en la plataforma.</p></div><div className="portal-profile-grid"><div className="portal-white-card"><div className="portal-profile-title"><h3>Datos personales</h3><button type="button" className="portal-btn-light" onClick={()=>setEditingProfile(!editingProfile)}>{editingProfile?'Cancelar':'Editar'}</button></div>{editingProfile?<form className="portal-password" onSubmit={saveProfile}><label>Nombre completo<input required maxLength={120} value={profile.name} onChange={e=>setProfile({...profile,name:e.target.value})}/></label><label>Teléfono<input maxLength={30} value={profile.phone} onChange={e=>setProfile({...profile,phone:e.target.value})}/></label><label>Organización<input maxLength={160} value={profile.organization} onChange={e=>setProfile({...profile,organization:e.target.value})}/></label><button className="portal-btn-primary" type="submit">Guardar información</button></form>:<><div className="portal-profile-line"><span>Nombre</span><strong>{user.name}</strong></div><div className="portal-profile-line"><span>Correo</span><strong>{user.email}</strong></div><div className="portal-profile-line"><span>Teléfono</span><strong>{user.phone||'—'}</strong></div><div className="portal-profile-line"><span>Organización</span><strong>{user.organization||'—'}</strong></div><div className="portal-profile-line"><span>Tipo de cuenta</span><strong>{roleLabels[user.role]}</strong></div><div className="portal-profile-line"><span>Empresa</span><strong>{user.companyName}</strong></div></>}{profileMsg&&<p role="status">{profileMsg}</p>}</div><form onSubmit={submit} className="portal-white-card portal-password"><h3>Seguridad de la cuenta</h3><p>Cambia la contraseña para cerrar las sesiones anteriores.</p><label>Contraseña actual<input type="password" required autoComplete="current-password" value={currentPassword} onChange={e=>setCurrent(e.target.value)}/></label><label>Nueva contraseña<input type="password" required minLength={10} autoComplete="new-password" value={nextPassword} onChange={e=>setNext(e.target.value)}/></label><small>Mínimo 10 caracteres, con letras y números.</small>{notice&&<p role="status">{notice}</p>}<button type="submit" className="portal-btn-primary" disabled={busy}>Actualizar contraseña <ArrowIcon size={18}/></button></form></div></>
+  return <><div className="portal-section-heading"><span className="portal-kicker">MI IDENTIDAD</span><h1>Mi perfil</h1><p>Tu información de contacto y seguridad en la plataforma.</p></div><div className="portal-profile-grid"><div className="portal-white-card"><div className="portal-profile-title"><h3>Datos personales</h3><button type="button" className="portal-btn-light" onClick={()=>setEditingProfile(!editingProfile)}>{editingProfile?'Cancelar':'Editar'}</button></div>{editingProfile?<form className="portal-password" onSubmit={saveProfile}><label>Nombre completo<input required maxLength={120} value={profile.name} onChange={e=>setProfile({...profile,name:e.target.value})}/></label><label>Teléfono<input maxLength={30} value={profile.phone} onChange={e=>setProfile({...profile,phone:e.target.value})}/></label><label>Organización<input maxLength={160} value={profile.organization} onChange={e=>setProfile({...profile,organization:e.target.value})}/></label><button className="portal-btn-primary" type="submit">Guardar información</button></form>:<><div className="portal-profile-line"><span>Nombre</span><strong>{user.name}</strong></div><div className="portal-profile-line"><span>Correo</span><strong>{user.email}</strong></div><div className="portal-profile-line"><span>Teléfono</span><strong>{user.phone||'—'}</strong></div><div className="portal-profile-line"><span>Organización</span><strong>{user.organization||'—'}</strong></div><div className="portal-profile-line"><span>Tipo de cuenta</span><strong>{roleLabels[user.role]}</strong></div><div className="portal-profile-line"><span>Empresa</span><strong>{user.companyName}</strong></div></>}{profileMsg&&<p role="status">{readablePortalError(profileMsg)}</p>}</div><form onSubmit={submit} className="portal-white-card portal-password"><h3>Seguridad de la cuenta</h3><p>Cambia la contraseña para cerrar las sesiones anteriores.</p><label>Contraseña actual<input type="password" required autoComplete="current-password" value={currentPassword} onChange={e=>setCurrent(e.target.value)}/></label><label>Nueva contraseña<input type="password" required minLength={10} autoComplete="new-password" value={nextPassword} onChange={e=>setNext(e.target.value)}/></label><small>Mínimo 10 caracteres, con letras y números.</small>{notice&&<p role="status">{readablePortalError(notice)}</p>}<button type="submit" className="portal-btn-primary" disabled={busy}>Actualizar contraseña <ArrowIcon size={18}/></button></form></div></>
 }
 
 export default function PortalWorkspace({user,onLogout,onPublic,onUserUpdated}){
@@ -152,8 +146,8 @@ export default function PortalWorkspace({user,onLogout,onPublic,onUserUpdated}){
     </aside>
     <div className="portal-main-area">
       <div className="portal-topbar"><div><span className="portal-kicker">{user.companyName} · {roleLabels[user.role]}</span></div><button type="button" onClick={onPublic} className="portal-btn-light">Ver catálogo <ArrowIcon size={17}/></button></div>
-      {error&&<div className="portal-alert" role="alert">{error} <button onClick={load}>Reintentar</button></div>}
-      {current==='profile' ? <Profile user={user} onLogout={onLogout} onUserUpdated={onUserUpdated}/> : current==='overview'?<>
+      {error&&<div className="portal-alert" role="alert">{readablePortalError(error)} <button onClick={load}>Reintentar</button></div>}
+      {current==='profile' ? <Profile user={user} onLogout={onLogout} onUserUpdated={onUserUpdated}/> : current==='overview' && user.role==='ADMIN' ? <ExecutiveOverview user={user} onNavigate={switchTo}/> : current==='overview'?<>
         <div className="portal-section-heading"><span className="portal-kicker">{isClient?'TU INFORMACIÓN':isDeveloper?'CONTROL DE PLATAFORMA':'RESUMEN OPERATIVO'}</span><h1>{isClient?`Hola, ${user.name.split(' ')[0]}.`:isDeveloper?'Gestión de la plataforma':`Bienvenido, ${user.name.split(' ')[0]}.`}</h1><p>{isClient?'Aquí puedes consultar tus solicitudes, servicios y pedidos.':isDeveloper?'Consulta las empresas activas y las cuentas registradas.':'Continúa con tus tareas y revisa los registros recientes de tu empresa.'}</p></div>
         {busy?<div className="portal-loading">Cargando información…</div>:overview&&<MetricCards values={overview} role={user.role}/>}
         <section className="portal-white-card"><h2>{isClient?'Mis movimientos':'Accesos rápidos'}</h2><div className="portal-shortcuts">{nav.filter(([key])=>!['overview','profile'].includes(key)).slice(0,6).map(([key,label,icon])=><button key={key} onClick={()=>switchTo(key)}><PortalIcon name={icon}/>{label}<ArrowIcon size={18}/></button>)}</div></section>
@@ -161,9 +155,14 @@ export default function PortalWorkspace({user,onLogout,onPublic,onUserUpdated}){
         <div className="portal-section-heading portal-heading-with-action"><div><span className="portal-kicker">{isClient?'MI HISTORIAL':isDeveloper?'PLATAFORMA SAAS':'GESTIÓN DE LA EMPRESA'}</span><h1>{meta?.title||({'my/jobs':'Mis trabajos','my/orders':'Mis pedidos','my/requests':'Mis solicitudes'})[current]||current}</h1><p>{meta?.lead||(isClient?'Revisa únicamente los registros asociados a tu cuenta.':'Revisa tus registros autorizados.')}</p></div>
         {meta?.fields&&canWrite(user,current)&&!['requests','company'].includes(current)&&<button className="portal-btn-primary" onClick={openNew}><PortalIcon name="plus" size={19}/>Nuevo {meta.singular}</button>}</div>
         {current==='appointments'&&<AgendaCalendar rows={rows} month={month} setMonth={setMonth}/>}
-        <div className="portal-list-header"><span>{filtered.length} {filtered.length===1?'registro':'registros'}</span><div><input type="search" aria-label="Buscar registros" placeholder="Buscar en esta sección" value={search} onChange={e=>setSearch(e.target.value)}/><button onClick={load} className="portal-btn-light">Actualizar</button></div></div>
-        {busy?<div className="portal-loading">Consultando registros…</div>:filtered.length===0?<div className="portal-empty"><PortalIcon name={meta?.icon||'file'} size={32}/><h2>No hay registros para mostrar</h2><p>{search?'Prueba otro término de búsqueda.':'Cuando se registren datos, aparecerán aquí.'}</p></div>:<div className="portal-table-wrap"><table className="portal-table"><thead><tr>{(columns[current]||[]).map(([key,label])=><th key={key}>{label}</th>)}{canWrite(user,current)&&!['orders','audit','stock'].includes(current)&&<th>Acciones</th>}</tr></thead><tbody>{filtered.map(row=><tr key={row.id||row.code}>{(columns[current]||[]).map(([key])=><td data-label={key} key={key}><span className={key==='status'?'portal-status':''}>{printable(row[key],key)}</span></td>)}{canWrite(user,current)&&!['orders','audit','stock'].includes(current)&&<td><button className="portal-action" onClick={()=>openEdit(row)}><PortalIcon name="edit" size={17}/> Editar</button></td>}</tr>)}</tbody></table></div>}
-        {current==='orders'&&canWrite(user,current)&&<p className="portal-list-note">El registro de cada venta descuenta el stock. No se modifica el pedido después de confirmado.</p>}
+        <div className="portal-list-header"><span>{filtered.length} {filtered.length===1?'registro':'registros'}</span><div><input type="search" aria-label="Buscar registros" placeholder={current==='suppliers'?'Buscar por nombre, responsable, correo o teléfono':'Buscar en esta sección'} value={search} onChange={e=>setSearch(e.target.value)}/><button onClick={load} className="portal-btn-light">Actualizar</button></div></div>
+        {current==='suppliers' && !busy && filtered.length > 0 ? <div className="portal-supplier-grid" aria-label="Proveedores registrados">{filtered.map(provider=><article className="portal-supplier-card" key={provider.id}>
+          <div className="portal-supplier-avatar" aria-hidden="true">{(provider.name||'P').slice(0,2).toUpperCase()}</div>
+          <div className="portal-supplier-details"><h2>{provider.name}</h2><p>{provider.contact || 'Sin responsable asignado'}</p>
+            <div className="portal-supplier-contact">{provider.phone && <a href={`tel:${String(provider.phone).replace(/[^+\d]/g,'')}`}>Llamar: {provider.phone}</a>}{provider.email && <a href={`mailto:${provider.email}`}>{provider.email}</a>}{!provider.email && !provider.phone && <span>Agrega un teléfono o correo para contactarlo</span>}</div>
+          </div>{canWrite(user,'suppliers') && <button type="button" className="portal-supplier-edit" onClick={()=>openEdit(provider)}>Editar</button>}
+        </article>)}</div> : busy?<div className="portal-loading">Consultando registros…</div>:filtered.length===0?<div className="portal-empty"><PortalIcon name={meta?.icon||'file'} size={32}/><h2>No hay registros para mostrar</h2><p>{search?'Prueba otro término de búsqueda.':'Cuando se registren datos, aparecerán aquí.'}</p></div>:current==='suppliers'?null:<div className="portal-table-wrap"><table className="portal-table"><thead><tr>{(columns[current]||[]).map(([key,label])=><th key={key}>{label}</th>)}{canWrite(user,current)&&!['orders','audit','stock'].includes(current)&&<th>Acciones</th>}</tr></thead><tbody>{filtered.map(row=><tr key={row.id||row.code}>{(columns[current]||[]).map(([key,label])=><td data-label={label} key={key}><span className={key==='status'?'portal-status':''}>{formatPortalValue(row[key],key,current)}</span></td>)}{canWrite(user,current)&&!['orders','audit','stock'].includes(current)&&<td><button className="portal-action" onClick={()=>openEdit(row)}><PortalIcon name="edit" size={17}/> Editar</button></td>}</tr>)}</tbody></table></div>}
+        {current==='orders'&&canWrite(user,current)&&<p className="portal-list-note">El registro de cada venta descuenta las existencias. No se modifica el pedido después de confirmado.</p>}
         {current==='requests'&&canWrite(user,current)&&<p className="portal-list-note">Las solicitudes se revisan y actualizan desde Editar. Los datos de contacto se mantienen dentro del espacio autorizado.</p>}
       </>}
     </div>

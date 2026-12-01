@@ -808,3 +808,20 @@ textarea { resize: vertical; min-height: 94px; }
 .site-footer .footer-column p { opacity: .77; }
 .site-footer .footer-link:hover { color: #e9b18a; }
 .site-footer .footer-bottom { border-top: 1px solid rgba(255,255,255,.18); opacity: .75; }
+
+/* V1.5: mejor aprovechamiento visual y transiciones sobrias */
+@media (min-width:981px) {
+  .site-main { max-width: 1250px; padding-bottom: 55px; }
+  .nav-wrap { max-width: 1250px; }
+  .hero { padding-top: 32px; padding-bottom: 23px; gap: 26px; }
+  .hero-visual-image { aspect-ratio: 1.23/1; }
+  .home-section { padding-top: 39px; }
+  .feature-grid { gap: 19px; margin-top: 21px; }
+  .feature-body { padding: 20px 22px; }
+  .highlights-strip { gap: 16px; padding: 23px 0 18px; }
+  .site-header nav button { padding-inline: 11px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .feature-card, .testimonial-card, .case-card { transition: transform .24s ease, box-shadow .24s ease; }
+  .feature-card:hover, .testimonial-card:hover, .case-card:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(23,50,74,.10); }
+}

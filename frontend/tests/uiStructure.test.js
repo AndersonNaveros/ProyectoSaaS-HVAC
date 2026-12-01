@@ -17,10 +17,10 @@ test('Nosotros es un componente propio y el footer sigue compartido desde App', 
   assert.match(about, /Documentar/)
 })
 
-test('El botón mostrar más usa la flecha hacia abajo, y la flecha es SVG reutilizable', () => {
+test('El catálogo V1.5 usa flechas accesibles y mantiene SVG reutilizable', () => {
   const catalog = read('../src/components/CatalogPage.jsx')
   const arrow = read('../src/components/ArrowIcon.jsx')
-  assert.match(catalog, /Mostrar más resultados\s*<Arrow direction="down"\s*\/>/)
+  assert.match(catalog, /Mostrar más resultados <ArrowIcon direction="down" size=\{16\}\/>/)
   assert.match(arrow, /<svg/)
   assert.match(arrow, /strokeWidth="2\.9"/)
   assert.match(arrow, /down:/)

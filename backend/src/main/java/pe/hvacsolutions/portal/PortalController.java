@@ -113,6 +113,37 @@ public class PortalController {
             "orders",value("SELECT count(*) FROM sales_orders WHERE company_id=?",cid),
             "requests",value("SELECT count(*) FROM quotation_requests WHERE company_id=?",cid));
     }
+    // Indicadores para decisiones: se calculan desde la BD, nunca se fabrican en el navegador.
+    @GetMapping("/insights")
+    public Map<String,Object> insights(Authentication a) {
+        var u=user(a);
+        if(!u.role().equals("ADMIN")) throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Acceso reservado al administrador");
+        long cid=u.companyId();
+        var result=new java.util.LinkedHashMap<String,Object>();
+        result.put("pendingQuotes",value("SELECT count(*) FROM quotation_requests WHERE company_id=? AND status IN ('REGISTERED','IN_REVIEW')",cid));
+        result.put("openOrders",value("SELECT count(*) FROM sales_orders WHERE company_id=? AND status <> 'CANCELLED'",cid));
+        result.put("activeJobs",value("SELECT count(*) FROM work_orders WHERE company_id=? AND status IN ('PENDING','SCHEDULED','IN_PROGRESS')",cid));
+        result.put("lowStock",value("SELECT count(*) FROM catalog_items WHERE company_id=? AND type='PRODUCT' AND active=true AND stock<5",cid));
+        result.put("clients",value("SELECT count(*) FROM app_users WHERE company_id=? AND role='CLIENT'",cid));
+        result.put("suppliers",value("SELECT count(*) FROM suppliers WHERE company_id=?",cid));
+        result.put("equipment",value("SELECT count(*) FROM catalog_items WHERE company_id=? AND type='PRODUCT' AND active=true",cid));
+        result.put("services",value("SELECT count(*) FROM catalog_items WHERE company_id=? AND type='SERVICE' AND active=true",cid));
+        result.put("visits",value("SELECT count(*) FROM appointments WHERE company_id=? AND status NOT IN ('CANCELLED','COMPLETED')",cid));
+        // Se incluyen meses sin actividad para no dar gráficos engañosos.
+        result.put("monthly",jdbc.queryForList("""
+            SELECT to_char(months.month, 'YYYY-MM') AS month,
+              (SELECT count(*) FROM quotation_requests q WHERE q.company_id=? AND q.created_at >= months.month AND q.created_at < months.month + interval '1 month') AS quotes,
+              (SELECT count(*) FROM sales_orders o WHERE o.company_id=? AND o.created_at >= months.month AND o.created_at < months.month + interval '1 month') AS orders
+            FROM generate_series(date_trunc('month', now()) - interval '5 months', date_trunc('month', now()), interval '1 month') AS months(month)
+            ORDER BY months.month
+            """,cid,cid));
+        result.put("jobStatuses",jdbc.queryForList("SELECT status,count(*) AS total FROM work_orders WHERE company_id=? GROUP BY status ORDER BY status",cid));
+        result.put("lowStockItems",jdbc.queryForList("SELECT id,name,stock FROM catalog_items WHERE company_id=? AND type='PRODUCT' AND active=true AND stock<5 ORDER BY stock ASC,name ASC LIMIT 6",cid));
+        result.put("latestRequests",jdbc.queryForList("SELECT code,contact_name,status,created_at FROM quotation_requests WHERE company_id=? ORDER BY created_at DESC LIMIT 5",cid));
+        result.put("upcomingVisits",jdbc.queryForList("SELECT title,starts_at,status FROM appointments WHERE company_id=? AND starts_at>=now() AND status NOT IN ('CANCELLED','COMPLETED') ORDER BY starts_at ASC LIMIT 5",cid));
+        return result;
+    }
+
     private int value(String sql,Object... args) {return jdbc.queryForObject(sql,Integer.class,args);}
     @GetMapping("/my/{area}")
     public List<Map<String,Object>> mine(@PathVariable String area,Authentication a) {

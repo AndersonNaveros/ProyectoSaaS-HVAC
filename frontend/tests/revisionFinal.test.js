@@ -30,11 +30,17 @@ test('Nosotros usa iconos vectoriales, no números, en la forma de trabajar', ()
   assert.match(icons, /<svg/)
 })
 
-test('El catálogo incluye descubrimiento visual, filtros y servicios', () => {
+test('El catálogo V1.5 separa equipos y servicios, aplica filtros y mantiene el modal navegable', () => {
   const catalog = read('../src/components/CatalogPage.jsx')
-  assert.match(catalog, /Explora por categoría/)
-  assert.match(catalog, /catalog-category-tile/)
-  assert.match(catalog, /No todo comienza eligiendo un equipo/)
-  assert.match(catalog, /onClick=\{\(\) => chooseType\('SERVICE'\)\}/)
-  assert.match(catalog, /Mostrar más resultados <Arrow direction="down"/)
+  const app = read('../src/App.jsx')
+  assert.match(catalog, /Equipos para cada proyecto/)
+  assert.match(catalog, /Servicios técnicos a tu medida/)
+  assert.match(catalog, /catalog-v15-category-tile/)
+  assert.doesNotMatch(catalog, /catalog-v15-specialties/) // Evitar filtros repetidos
+  assert.match(catalog, /catalog-v15-brands/)
+  assert.match(catalog, /onSectionChange/)
+  assert.match(catalog, /catalog-v15-modal-pager/)
+  assert.match(catalog, /Mostrar más resultados/)
+  assert.match(app, /'\/equipos'/)
+  assert.match(app, /'\/servicios'/)
 })
